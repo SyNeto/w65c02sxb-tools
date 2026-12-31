@@ -1,6 +1,7 @@
 import unittest
 
 from sxb2 import (
+    BANK_PCR,
     BoardInfo,
     SXBClient,
     encode_exec_request,
@@ -185,6 +186,34 @@ class ProtocolTests(unittest.TestCase):
                 b"\x00\x20\x00",
             ],
         )
+
+
+class FakeFlashClient(SXBClient):
+    def __init__(self, flash, glitch=False):
+        self.flash, self.glitch, self.reads = flash, glitch, 0
+
+    def load_and_verify(self, address, data, *, execute=False):
+        start = BANK_PCR.index(data[5]) * 0x8000 + (data[14] << 8) - 0x8000
+        self.buffer = self.flash[start : start + 0x4000]
+
+    def read_memory(self, address, size):
+        self.reads += 1
+        if self.glitch and self.reads == 2:
+            return bytes(size)
+        if address >= 0x8000:
+            return self.flash[0x10000 + address :][:size]
+        return self.buffer
+
+
+class DumpTests(unittest.TestCase):
+    flash = b"".join(bytes([n]) * 0x4000 for n in range(1, 9))
+
+    def test_dump_keeps_bank_order(self):
+        self.assertEqual(FakeFlashClient(self.flash).dump_flash(), self.flash)
+
+    def test_dump_aborts_when_copies_differ(self):
+        with self.assertRaisesRegex(IOError, "reads differ"):
+            FakeFlashClient(self.flash, glitch=True).dump_flash()
 
 
 if __name__ == "__main__":

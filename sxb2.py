@@ -2,7 +2,8 @@
 """Safe WDC SXB helper for the 3-byte-length WDCMON protocol.
 
 The CLI can read monitor information and memory, or load a binary into the
-documented SRAM work area and execute it. It has no flash-writing command.
+documented SRAM work area and execute it. It can back up the whole flash, but
+has no flash-writing command.
 """
 
 import argparse
@@ -19,6 +20,13 @@ SYNC_REPLY = b"\xcc"
 BOARD_INFO_SIZE = 12
 WRITE_RAM_START = 0x0200
 WRITE_RAM_END = 0x7E00  # exclusive; last permitted byte is $7DFF
+
+FLASH_START = 0x8000
+FLASH_CHUNK = 0x4000  # half a bank per copy, so it fits in RAM
+# VIA PCR ($7FEC) values that map each 32 KB flash bank at $8000.
+BANK_PCR = (0xCC, 0xCE, 0xEC, 0xEE)
+STUB_ADDRESS = 0x0200
+COPY_BUFFER = 0x2000
 
 
 def encode_u24(value: int) -> bytes:
@@ -41,6 +49,39 @@ def encode_write_request(address: int, data: bytes) -> bytes:
 
 def encode_exec_request(address: int) -> bytes:
     return encode_u24(address)
+
+
+def bank_copy_stub(bank: int, source: int) -> bytes:
+    """65C02 routine: copy FLASH_CHUNK bytes of a flash bank to COPY_BUFFER.
+
+    Runs from RAM because switching banks unmaps the monitor. Never stores to
+    $8000 or above; reselects bank 3 before returning to the monitor.
+    """
+    return bytes(
+        [
+            0xAD, 0xEC, 0x7F,               # LDA $7FEC
+            0x48,                           # PHA
+            0xA9, BANK_PCR[bank],           # LDA #pcr
+            0x8D, 0xEC, 0x7F,               # STA $7FEC
+            0x64, 0x40,                     # STZ $40
+            0x64, 0x42,                     # STZ $42
+            0xA9, source >> 8, 0x85, 0x41,  # source page -> $41
+            0xA9, COPY_BUFFER >> 8, 0x85, 0x43,
+            0xA0, 0x00,                     # LDY #0
+            0xA2, FLASH_CHUNK >> 8,         # LDX #pages
+            0xB1, 0x40,                     # loop: LDA ($40),Y
+            0x91, 0x42,                     # STA ($42),Y
+            0xC8,                           # INY
+            0xD0, 0xF9,                     # BNE loop
+            0xE6, 0x41,                     # INC $41
+            0xE6, 0x43,                     # INC $43
+            0xCA,                           # DEX
+            0xD0, 0xF2,                     # BNE loop
+            0xA9, 0xEE, 0x8D, 0xEC, 0x7F,   # drive bank 3 high first
+            0x68, 0x8D, 0xEC, 0x7F,         # then restore the original PCR
+            0x60,                           # RTS to the monitor
+        ]
+    )
 
 
 def validate_write_range(address: int, size: int) -> None:
@@ -139,6 +180,26 @@ class SXBClient:
             self.exec_memory(address)
         return written
 
+    def dump_flash(self) -> bytes:
+        """Read all four flash banks, copying each chunk twice to verify it."""
+        image = bytearray()
+        for bank in range(len(BANK_PCR)):
+            for source in (FLASH_START, FLASH_START + FLASH_CHUNK):
+                copies = []
+                for _ in range(2):
+                    self.load_and_verify(
+                        STUB_ADDRESS, bank_copy_stub(bank, source), execute=True
+                    )
+                    copies.append(self.read_memory(COPY_BUFFER, FLASH_CHUNK))
+                # Bank 3 is also visible without the stub: cross-check it.
+                if bank == 3:
+                    copies.append(self.read_memory(source, FLASH_CHUNK))
+                if any(copy != copies[0] for copy in copies):
+                    raise IOError(f"flash bank {bank} ${source:04X}: reads differ")
+                image += copies[0]
+            print(f"Banco {bank}: leído y comparado", flush=True)
+        return bytes(image)
+
     def board_info(self) -> BoardInfo:
         self._start_command(CMD_BOARD_INFO)
         return parse_board_info(self._read_exact(BOARD_INFO_SIZE))
@@ -194,6 +255,12 @@ def main() -> int:
 
     subparsers.add_parser("info", help="read board/monitor identification")
 
+    dump_parser = subparsers.add_parser(
+        "dump",
+        help="save all four flash banks (128 KB); runs a small RAM routine",
+    )
+    dump_parser.add_argument("output", type=Path)
+
     write_parser = subparsers.add_parser(
         "write", help="write and verify a file in bounded RAM only"
     )
@@ -222,6 +289,8 @@ def main() -> int:
     args = parser.parse_args()
 
     data = None
+    if args.command == "dump" and args.output.exists():
+        parser.error(f"{args.output} already exists")
     if args.command in ("write", "load"):
         data = args.binary.read_bytes()
         try:
@@ -260,6 +329,13 @@ def main() -> int:
             print(f"Modelo: {info.model}")
             print(f"Revisión de hardware: {info.hardware_revision}")
             print(f"Revisión del monitor: {info.monitor_revision}")
+        elif args.command == "dump":
+            reset_and_drain(port)
+            _require_sxb2(client)
+            image = client.dump_flash()
+            with args.output.open("xb") as output:
+                output.write(image)
+            print(f"OK: {len(image)} bytes guardados en {args.output}")
         elif args.command == "write":
             reset_and_drain(port)
             _require_sxb2(client)

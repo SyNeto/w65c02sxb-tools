@@ -54,6 +54,7 @@ S1 (NMI) tampoco regresa al monitor: salta a `$8007`, en la flash.
 | `sxb2.py read DIR TAM [--reset]` | Lee memoria; `--reset` pide RESET antes |
 | `sxb2.py write DIR ARCHIVO` | Escribe en RAM y verifica |
 | `sxb2.py load DIR ARCHIVO [--execute]` | Escribe, verifica y, si confirmas, ejecuta |
+| `sxb2.py dump ARCHIVO` | Guarda los 4 bancos de la flash (128 KB); ejecuta una rutina en RAM que solo lee la flash |
 | `sxb2.py exec DIR --confirm` | Ejecuta código que ya está en RAM |
 
 `info`, y `read` sin `--reset`, requieren que el monitor ya esté activo.
