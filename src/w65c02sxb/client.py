@@ -137,7 +137,7 @@ class SXBClient:
         on_wait() once, so the caller can ask for RESET, and keeps probing.
         """
         deadline = time.monotonic() + timeout
-        wait = 0.5
+        wait = 1.5  # a board that just started spends ~1.2 s blinking LEDs
         while True:
             self.serial.write(PROBE)
             if self._wait_for_sync(wait):
@@ -152,7 +152,7 @@ class SXBClient:
             if time.monotonic() >= deadline:
                 self.serial.reset_output_buffer()
                 raise TimeoutError("the monitor did not answer; press RESET (S2)")
-            if wait == 0.5:
+            if wait == 1.5:
                 on_wait()
                 # Slow enough not to fill the 128-byte USB FIFO, yet at least
                 # twice within the ~5 s the monitor listens after RESET.
