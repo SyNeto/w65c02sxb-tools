@@ -1,19 +1,16 @@
 """Command line for the W65C02SXB: `sxb --help`."""
 
 import argparse
-import shutil
-import subprocess
 import sys
-import tempfile
 from importlib.metadata import version
 from pathlib import Path
 
 import serial
 
+from .build import PROGRAM_ADDRESS, read_program
 from .client import SXBClient, open_port, validate_exec_address, validate_write_range
-from .terminal import run_terminal
-
-PROGRAM_ADDRESS = 0x2000  # must match sxb.cfg
+from .shell import Shell
+from .terminal import open_terminal
 
 
 def _number(text: str) -> int:
@@ -27,26 +24,8 @@ def _format_table(address: int, data: bytes) -> str:
     )
 
 
-def assemble(source: Path) -> bytes:
-    """Build a ca65 source with the package's memory map."""
-    config = Path(__file__).with_name("sxb.cfg")
-    with tempfile.TemporaryDirectory() as folder:
-        obj, binary = Path(folder, "program.o"), Path(folder, "program.bin")
-        for command in (
-            ["ca65", source, "-o", obj],
-            ["ld65", "-C", config, obj, "-o", binary],
-        ):
-            if not shutil.which(command[0]):
-                raise RuntimeError(f"no encuentro {command[0]}; instala cc65")
-            if subprocess.run(command).returncode:
-                raise RuntimeError(f"{command[0]} falló con {source}")
-        return binary.read_bytes()
-
-
-def _terminal(port) -> None:
-    print("--- Terminal: Ctrl+] para salir ---", file=sys.stderr, flush=True)
-    run_terminal(port)
-    print("\n--- Fin de la terminal ---", file=sys.stderr)
+def _ask_for_reset() -> None:
+    print("El monitor no contesta: presiona RESET (S2)...", file=sys.stderr, flush=True)
 
 
 def _confirm_and_exec(client: SXBClient, address: int) -> None:
@@ -84,6 +63,10 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("program", type=Path)
 
     commands.add_parser(
+        "shell", help="sesión interactiva: ver, escribir, editar y ejecutar"
+    )
+
+    commands.add_parser(
         "term", help="terminal con el programa que ya está corriendo"
     )
 
@@ -109,8 +92,7 @@ def _run(args: argparse.Namespace) -> None:
         data = args.binary.read_bytes()
         validate_write_range(args.address, len(data))
     elif args.command == "run":
-        source = args.program
-        data = assemble(source) if source.suffix == ".s" else source.read_bytes()
+        data = read_program(args.program)
         validate_write_range(PROGRAM_ADDRESS, len(data))
     elif args.command == "exec":
         validate_exec_address(args.address)
@@ -119,25 +101,21 @@ def _run(args: argparse.Namespace) -> None:
 
     with open_port(args.device) as port:
         if args.command == "term":
-            _terminal(port)  # sends nothing on its own: the program is in control
+            open_terminal(port)  # sends nothing on its own: the program is in control
             return
         client = SXBClient(port)
-        info = client.connect(
-            on_wait=lambda: print(
-                "El monitor no contesta: presiona RESET (S2)...",
-                file=sys.stderr,
-                flush=True,
-            )
-        )
+        info = client.connect(on_wait=_ask_for_reset)
         if args.command == "info":
             print(f"Modelo: {info.model}")
             print(f"Revisión de hardware: {info.hardware_revision}")
             print(f"Revisión del monitor: {info.monitor_revision}")
         elif args.command == "read":
             print(_format_table(args.address, client.read_memory(args.address, args.size)))
+        elif args.command == "shell":
+            Shell(client, _ask_for_reset).loop()
         elif args.command == "run":
             client.load_and_verify(PROGRAM_ADDRESS, data, execute=True)
-            _terminal(port)
+            open_terminal(port)
         elif args.command == "exec":
             _confirm_and_exec(client, args.address)
         elif args.command == "dump":

@@ -18,6 +18,7 @@ PROBE = b"\x00" + SYNC
 BOARD_INFO_SIZE = 12
 WRITE_RAM_START = 0x0200
 WRITE_RAM_END = 0x7E00  # exclusive; last permitted byte is $7DFF
+USER_ZERO_PAGE = 0x0040  # the monitor uses the addresses below
 
 FLASH_START = 0x8000
 FLASH_CHUNK = 0x4000  # half a bank per copy, so it fits in RAM
@@ -85,9 +86,13 @@ def bank_copy_stub(bank: int, source: int) -> bytes:
 def validate_write_range(address: int, size: int) -> None:
     if size <= 0:
         raise ValueError("size must be positive")
-    if address < WRITE_RAM_START or address + size > WRITE_RAM_END:
+    end = address + size
+    if not (
+        WRITE_RAM_START <= address and end <= WRITE_RAM_END
+        or USER_ZERO_PAGE <= address and end <= 0x100
+    ):
         raise ValueError(
-            f"write must fit completely in RAM "
+            f"write must fit completely in ${USER_ZERO_PAGE:04X}-$00FF or "
             f"${WRITE_RAM_START:04X}-${WRITE_RAM_END - 1:04X}"
         )
 

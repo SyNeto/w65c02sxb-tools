@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from w65c02sxb import open_port
-from w65c02sxb.cli import assemble
+from w65c02sxb.build import assemble
 from w65c02sxb.terminal import run_terminal
 
 EXAMPLES = Path(__file__).parent.parent / "examples"

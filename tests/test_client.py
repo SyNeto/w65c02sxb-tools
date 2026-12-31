@@ -58,9 +58,10 @@ class ProtocolTests(unittest.TestCase):
     def test_write_range_is_inclusive_of_allowed_endpoints(self):
         validate_write_range(0x0200, 1)
         validate_write_range(0x7DFF, 1)
+        validate_write_range(0x40, 0xC0)
 
     def test_write_range_rejects_outside_or_partial_overflow(self):
-        for address, size in ((0x01FF, 1), (0x7DFF, 2), (0x7E00, 1), (0x0200, 0)):
+        for address, size in ((0x3F, 1), (0xFF, 2), (0x01FF, 1), (0x7DFF, 2), (0x7E00, 1), (0x0200, 0)):
             with self.subTest(address=address, size=size):
                 with self.assertRaises(ValueError):
                     validate_write_range(address, size)

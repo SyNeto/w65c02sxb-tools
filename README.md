@@ -41,6 +41,21 @@ Ensambla, carga en `$2000`, verifica, ejecuta y abre una terminal con el program
 
 Si el monitor no contesta, la herramienta te pide pulsar **S2 (RESET)** y sigue sola.
 
+### Shell interactivo
+
+`sxb shell` usa la sintaxis de Wozmon, pero los comandos los interpreta la PC; en la placa solo corre su monitor.
+
+```text
+sxb> edit primos.s              abre tu editor (EDITOR); al salir ensambla y carga
+sxb> r                          ejecuta desde $2000 y muestra A, X, Y y P al terminar
+sxb> 2000.200F                  muestra memoria
+sxb> 3000: A9 42 60             escribe bytes
+sxb> 3000R                      ejecuta desde $3000
+sxb> d 3000                     desensambla
+```
+
+`help` muestra todos los comandos. Para que aparezcan los registros, el programa debe terminar con `RTS`. Al ejecutar, el shell usa `$7DE4-$7DFF`.
+
 ### Cuándo hace falta RESET
 
 Con el monitor activo, no hace falta. Sí hace falta cuando la placa está corriendo un programa que no termina.
@@ -56,6 +71,7 @@ S1 (NMI) no regresa al monitor: salta a `$8007`, en la flash.
 | `sxb info` | Modelo, revisión de hardware y de monitor |
 | `sxb read DIR TAM` | Lee memoria |
 | `sxb run PROGRAMA` | Ensambla si es `.s`, carga en `$2000`, verifica, ejecuta sin preguntar y abre la terminal |
+| `sxb shell` | Sesión interactiva: ver, escribir, desensamblar, editar y ejecutar |
 | `sxb term` | Terminal con el programa que ya está corriendo; no habla con el monitor |
 | `sxb write DIR ARCHIVO` | Escribe en RAM y verifica |
 | `sxb load DIR ARCHIVO [--execute]` | Escribe, verifica y, si confirmas, ejecuta |
@@ -64,7 +80,7 @@ S1 (NMI) no regresa al monitor: salta a `$8007`, en la flash.
 
 Protecciones:
 
-- Solo se escribe y ejecuta dentro de `$0200–$7DFF`.
+- Solo se escribe en `$0040–$00FF` y `$0200–$7DFF`, y solo se ejecuta dentro de la segunda.
 - No se ejecuta nada si la verificación falla.
 - Una vez conectado, ante un timeout se aborta sin reintentar.
 
