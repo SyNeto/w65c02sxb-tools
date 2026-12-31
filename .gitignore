@@ -1,0 +1,10 @@
+__pycache__/
+*.o
+*.bin
+
+# Volcados de la placa: contienen firmware de WDC, no redistribuir
+rom*.txt
+pruebas.txt
+
+# Clon local de kalj/sxb (sin licencia publicada)
+/sxb/
