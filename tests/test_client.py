@@ -1,6 +1,6 @@
 import unittest
 
-from sxb2 import (
+from w65c02sxb.client import (
     BANK_PCR,
     BoardInfo,
     SXBClient,
@@ -186,6 +186,82 @@ class ProtocolTests(unittest.TestCase):
                 b"\x00\x20\x00",
             ],
         )
+
+
+class FakeMonitor:
+    """Serial port with a board behind it: monitor active, or a deaf program."""
+
+    INFO = b"SXB2" + (300).to_bytes(4, "little") + (200).to_bytes(4, "little")
+
+    def __init__(self, state="sync", output=b""):
+        self.state, self.output = state, bytearray(output)
+        self.fifo, self.timeout = bytearray(), 4.0
+        self.flushed = False
+
+    in_waiting = property(lambda self: len(self.output))
+
+    def reset(self):
+        self.state = "sync"
+        self._run()
+
+    def reset_output_buffer(self):
+        self.flushed = True
+
+    def write(self, data):
+        self.fifo += data
+        self._run()
+        return len(data)
+
+    def read(self, size):
+        data = bytes(self.output[:size])
+        del self.output[:size]
+        return data
+
+    def _run(self):
+        while self.fifo and self.state != "program":
+            byte = self.fifo.pop(0)
+            if self.state == "command":
+                self.output += {0x00: b"\x00", 0x0C: self.INFO}.get(byte, b"")
+                self.state = "sync"
+            elif self.state == "got55" and byte == 0xAA:
+                self.output += b"\xcc"
+                self.state = "command"
+            else:
+                self.state = "got55" if byte == 0x55 else "sync"
+
+
+class ConnectTests(unittest.TestCase):
+    info = BoardInfo("SXB2", 300, 200)
+
+    def test_active_monitor_needs_no_reset(self):
+        # "command": a previous session died right after the $CC.
+        for state in ("sync", "got55", "command"):
+            with self.subTest(state=state):
+                port = FakeMonitor(state)
+                info = SXBClient(port).connect(on_wait=self.fail)
+                self.assertEqual(info, self.info)
+                self.assertEqual((port.state, port.timeout), ("sync", 4.0))
+
+    def test_waits_for_reset_with_stale_probes_queued(self):
+        for stale in (0, 1, 2):
+            with self.subTest(stale=stale):
+                port = FakeMonitor("program", b"OK...!")
+                port.write(b"\x00\x55\xaa" * stale)
+                info = SXBClient(port).connect(on_wait=port.reset)
+                self.assertEqual(info, self.info)
+                self.assertEqual(port.state, "sync")
+
+    def test_gives_up_when_nothing_answers(self):
+        port = FakeMonitor("program")
+        with self.assertRaisesRegex(TimeoutError, "press RESET"):
+            SXBClient(port).connect(timeout=0)
+        self.assertTrue(port.flushed)
+
+    def test_rejects_other_boards(self):
+        port = FakeMonitor()
+        port.INFO = port.INFO.replace(b"SXB2", b"SXB6")
+        with self.assertRaisesRegex(RuntimeError, "unsupported"):
+            SXBClient(port).connect()
 
 
 class FakeFlashClient(SXBClient):

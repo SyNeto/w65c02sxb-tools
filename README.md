@@ -14,10 +14,10 @@ Hablan con el monitor de fábrica **WDCMON 2.0** (la placa se identifica como `S
 
 ## Instalación
 
-Necesitas Python 3 con `pyserial`, y [cc65](https://cc65.github.io/) para ensamblar los ejemplos. En Debian/Ubuntu:
+Necesitas Python 3.10 o posterior:
 
 ```bash
-sudo apt install python3-serial cc65 make
+pipx install git+https://github.com/SyNeto/w65c02sxb-tools
 ```
 
 La regla de udev crea `/dev/sxb` y evita que ModemManager abra el puerto:
@@ -27,65 +27,71 @@ sudo cp 60-sxb.rules /etc/udev/rules.d/
 sudo udevadm control --reload
 ```
 
-Desconecta y reconecta la placa después. Sin la regla también funciona si indicas el puerto: `python3 sxb2.py -d /dev/ttyUSB0 ...`
+Desconecta y reconecta la placa después. Sin la regla también funciona si indicas el puerto: `sxb -d /dev/ttyUSB0 ...`
 
 ## Uso rápido
 
+Los ejemplos necesitan [cc65](https://cc65.github.io/) para ensamblarse:
+
 ```bash
+cd examples
 make hola.bin
-python3 sxb2.py load 0x2000 hola.bin --execute
+sxb load 0x2000 hola.bin --execute
 ```
 
-1. Cuando diga "Puerto abierto", pulsa **S2 (RESET)** y da **Enter enseguida**.
-2. Tras cargar y verificar, escribe `EXEC` para ejecutar.
-3. Debe parpadear el LED de XCS0. Pulsa S2 para volver al monitor.
+Si el monitor no contesta, la herramienta te pide pulsar **S2 (RESET)** y sigue sola. Tras cargar y verificar, escribe `EXEC` para ejecutar. Debe parpadear el LED de XCS0.
 
-### El plazo tras RESET
+### Cuándo hace falta RESET
 
-El monitor hace su secuencia de LEDs y espera datos por USB unos 5 segundos. Si no llega nada y hay un programa con firma `WDC` en `$8000`, lo arranca y deja de responder. **No esperes a que se apague D5:** ese LED indica actividad de la SRAM, no que el monitor esté listo.
+Con el monitor activo, no hace falta. Sí hace falta cuando la placa está corriendo un programa que no termina.
 
-S1 (NMI) tampoco regresa al monitor: salta a `$8007`, en la flash.
+Tras RESET o al conectar la placa, el monitor escucha el USB unos 5 segundos. Si no llega nada y hay un programa con firma `WDC` en `$8000`, lo arranca y deja de responder. El LED D5 indica actividad de la SRAM, no que el monitor esté listo.
+
+S1 (NMI) no regresa al monitor: salta a `$8007`, en la flash.
 
 ## Comandos
 
 | Comando | Qué hace |
 |---|---|
-| `sxb2.py info` | Modelo, revisión de hardware y de monitor |
-| `sxb2.py read DIR TAM [--reset]` | Lee memoria; `--reset` pide RESET antes |
-| `sxb2.py write DIR ARCHIVO` | Escribe en RAM y verifica |
-| `sxb2.py load DIR ARCHIVO [--execute]` | Escribe, verifica y, si confirmas, ejecuta |
-| `sxb2.py dump ARCHIVO` | Guarda los 4 bancos de la flash (128 KB); ejecuta una rutina en RAM que solo lee la flash |
-| `sxb2.py exec DIR --confirm` | Ejecuta código que ya está en RAM |
-
-`info`, y `read` sin `--reset`, requieren que el monitor ya esté activo.
+| `sxb info` | Modelo, revisión de hardware y de monitor |
+| `sxb read DIR TAM` | Lee memoria |
+| `sxb write DIR ARCHIVO` | Escribe en RAM y verifica |
+| `sxb load DIR ARCHIVO [--execute]` | Escribe, verifica y, si confirmas, ejecuta |
+| `sxb dump ARCHIVO` | Guarda los 4 bancos de la flash (128 KB); ejecuta una rutina en RAM que solo lee la flash |
+| `sxb exec DIR` | Ejecuta código que ya está en RAM |
 
 Protecciones:
 
 - Solo se escribe y ejecuta dentro de `$0200–$7DFF`.
 - No se ejecuta nada si la verificación falla.
-- Ante un timeout se aborta, sin reintentos.
+- Una vez conectado, ante un timeout se aborta sin reintentar.
 
-## Archivos
+## Como librería
 
-| Archivo | Contenido |
-|---|---|
-| `sxb2.py` | Cliente del monitor y línea de comandos |
-| `sxb_link_test.py` | Prueba de estabilidad del enlace, solo lectura |
-| `ram_write_tests.py` | Prueba de escritura en RAM desde `$2000`, sin ejecutar código |
-| `test_sxb2.py` | Pruebas unitarias, no necesitan placa |
-| `sxb_probe.py` | Sonda que distingue el tamaño de 2 o 3 bytes; no controla el plazo tras RESET |
-| `hola.s`, `navidad.s` | Ejemplos: parpadea XCS0 / destellan los cuatro LEDs XCS |
-| `sxb.cfg` | Mapa de memoria para `ld65` |
+```python
+from w65c02sxb import SXBClient, open_port
+
+with open_port("/dev/sxb") as port:
+    sxb = SXBClient(port)
+    sxb.connect(on_wait=lambda: print("Presiona RESET (S2)"))
+    sxb.load_and_verify(0x2000, programa, execute=True)
+```
+
+`connect()` va siempre primero. `load_and_verify` lanza `IOError` si la relectura no coincide, y en ese caso no ejecuta.
+
+## Desarrollo
 
 ```bash
-make test             # pruebas unitarias
-make ram-write-tests  # con la placa conectada
+python3 -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/python -m unittest discover -s tests   # no necesita placa
+.venv/bin/python hardware/link_test.py           # con placa, solo lectura
+.venv/bin/python hardware/ram_write_test.py      # con placa, escribe RAM desde $2000
 ```
 
 ## Escribir un programa
 
-- `sxb.cfg` coloca el código en `$2000` y la página cero desde `$40`; el monitor usa las primeras direcciones.
-- Para regresar al monitor sin RESET, termina con `RTS` y conserva el puntero de pila. Este regreso solo se ha probado en emulador.
+- `examples/sxb.cfg` coloca el código en `$2000` y la página cero desde `$40`; el monitor usa las primeras direcciones.
+- Para regresar al monitor sin RESET, termina con `RTS` y conserva el puntero de pila.
 - La RAM se pierde al desconectar el USB.
 
 ## Protocolo

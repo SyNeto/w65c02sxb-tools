@@ -8,3 +8,9 @@ pruebas.txt
 
 # Clon local de kalj/sxb (sin licencia publicada)
 /sxb/
+
+# Empaquetado
+/build/
+/dist/
+*.egg-info/
+.venv/
