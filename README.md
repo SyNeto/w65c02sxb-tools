@@ -31,15 +31,15 @@ Desconecta y reconecta la placa después. Sin la regla también funciona si indi
 
 ## Uso rápido
 
-Los ejemplos necesitan [cc65](https://cc65.github.io/) para ensamblarse:
+Para ensamblar necesitas [cc65](https://cc65.github.io/):
 
 ```bash
-cd examples
-make hola.bin
-sxb load 0x2000 hola.bin --execute
+sxb run examples/saludo.s
 ```
 
-Si el monitor no contesta, la herramienta te pide pulsar **S2 (RESET)** y sigue sola. Tras cargar y verificar, escribe `EXEC` para ejecutar. Debe parpadear el LED de XCS0.
+Ensambla, carga en `$2000`, verifica, ejecuta y abre una terminal con el programa. `saludo.s` imprime un mensaje y repite lo que teclees; con `q` regresa al monitor. **Ctrl+]** cierra la terminal.
+
+Si el monitor no contesta, la herramienta te pide pulsar **S2 (RESET)** y sigue sola.
 
 ### Cuándo hace falta RESET
 
@@ -55,6 +55,8 @@ S1 (NMI) no regresa al monitor: salta a `$8007`, en la flash.
 |---|---|
 | `sxb info` | Modelo, revisión de hardware y de monitor |
 | `sxb read DIR TAM` | Lee memoria |
+| `sxb run PROGRAMA` | Ensambla si es `.s`, carga en `$2000`, verifica, ejecuta sin preguntar y abre la terminal |
+| `sxb term` | Terminal con el programa que ya está corriendo; no habla con el monitor |
 | `sxb write DIR ARCHIVO` | Escribe en RAM y verifica |
 | `sxb load DIR ARCHIVO [--execute]` | Escribe, verifica y, si confirmas, ejecuta |
 | `sxb dump ARCHIVO` | Guarda los 4 bancos de la flash (128 KB); ejecuta una rutina en RAM que solo lee la flash |
@@ -90,8 +92,9 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 
 ## Escribir un programa
 
-- `examples/sxb.cfg` coloca el código en `$2000` y la página cero desde `$40`; el monitor usa las primeras direcciones.
+- `sxb run` usa [`sxb.cfg`](src/w65c02sxb/sxb.cfg), que coloca el código en `$2000` y la página cero desde `$40`; el monitor usa las primeras direcciones.
 - Para regresar al monitor sin RESET, termina con `RTS` y conserva el puntero de pila.
+- Para hablar por USB llama a las rutinas del monitor: `$F803` envía el byte de A y `$F806` espera un byte y lo deja en A. Enter llega como `$0D`; para saltar de línea envía `$0D $0A`.
 - La RAM se pierde al desconectar el USB.
 
 ## Protocolo

@@ -1,0 +1,48 @@
+"""Interactive terminal for programs that talk over the board's USB port."""
+
+import os
+import select
+import termios
+from contextlib import contextmanager
+
+EXIT_KEY = b"\x1d"  # Ctrl+]; Ctrl+C goes to the program
+
+
+@contextmanager
+def _raw_keys(fd: int):
+    if not os.isatty(fd):
+        yield
+        return
+    saved = termios.tcgetattr(fd)
+    mode = termios.tcgetattr(fd)
+    # Enter stays as CR; output processing stays on so LF starts a new line.
+    mode[0] &= ~(termios.ICRNL | termios.IXON)
+    mode[3] &= ~(termios.ICANON | termios.ECHO | termios.ISIG | termios.IEXTEN)
+    termios.tcsetattr(fd, termios.TCSADRAIN, mode)
+    try:
+        yield
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+
+
+def run_terminal(port, keyboard: int = 0, screen: int = 1) -> None:
+    """Relay keys and program output until Ctrl+] (or Ctrl+C without a TTY)."""
+    watched = [port.fileno(), keyboard]
+    with _raw_keys(keyboard):
+        try:
+            while True:
+                ready = select.select(watched, [], [])[0]
+                if port.fileno() in ready:
+                    os.write(screen, port.read(port.in_waiting or 1))
+                if keyboard in ready:
+                    keys = os.read(keyboard, 64)
+                    if not keys:
+                        watched.remove(keyboard)
+                    typed, exit_key, _ = keys.partition(EXIT_KEY)
+                    if typed:
+                        port.write(typed)
+                    if exit_key:
+                        return
+        finally:
+            # Keys that the program never read would block closing the port.
+            port.reset_output_buffer()

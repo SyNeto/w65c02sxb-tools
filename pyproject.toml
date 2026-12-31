@@ -27,3 +27,6 @@ Homepage = "https://github.com/SyNeto/w65c02sxb-tools"
 
 [project.scripts]
 sxb = "w65c02sxb.cli:main"
+
+[tool.setuptools.package-data]
+w65c02sxb = ["sxb.cfg"]
