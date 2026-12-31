@@ -3,6 +3,7 @@
 
 WRITE_BYTE = $F803              ; envía A
 READ_BYTE  = $F806              ; espera un byte y lo deja en A
+ESC        = $1B                ; inicia un código ANSI: [1;32m verde, [0m normal
 
 .segment "CODE"
 
@@ -33,5 +34,5 @@ done:
 .segment "RODATA"
 
 message:
-        .byte "Hola desde el 65C02!", $0D, $0A
+        .byte "Hola desde el ", ESC, "[1;32m65C02", ESC, "[0m!", $0D, $0A
         .byte "Teclea algo; q para terminar.", $0D, $0A, 0
