@@ -37,7 +37,7 @@ Para ensamblar necesitas [cc65](https://cc65.github.io/):
 sxb run examples/saludo.s
 ```
 
-Ensambla, carga en `$2000`, verifica, ejecuta y abre una terminal con el programa. `saludo.s` imprime un mensaje y repite lo que teclees; con `q` regresa al monitor. **Ctrl+]** cierra la terminal.
+Ensambla, carga en `$2000`, verifica, ejecuta y abre una terminal con el programa. `saludo.s` imprime un mensaje y repite lo que teclees; con `q` termina y regresa al monitor. **Ctrl+]** cierra la terminal sin detener el programa.
 
 Si el monitor no contesta, la herramienta te pide pulsar **S2 (RESET)** y sigue sola.
 
@@ -95,6 +95,7 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 - `sxb run` usa [`sxb.cfg`](src/w65c02sxb/sxb.cfg), que coloca el código en `$2000` y la página cero desde `$40`; el monitor usa las primeras direcciones.
 - Para regresar al monitor sin RESET, termina con `RTS` y conserva el puntero de pila.
 - Para hablar por USB llama a las rutinas del monitor: `$F803` envía el byte de A y `$F806` espera un byte y lo deja en A. Enter llega como `$0D`; para saltar de línea envía `$0D $0A`.
+- Antes del `RTS` final envía `$04` para que la terminal se cierre sola.
 - La RAM se pierde al desconectar el USB.
 
 ## Protocolo

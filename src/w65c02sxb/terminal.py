@@ -6,6 +6,7 @@ import termios
 from contextlib import contextmanager
 
 EXIT_KEY = b"\x1d"  # Ctrl+]; Ctrl+C goes to the program
+PROGRAM_END = b"\x04"  # EOT: the program says that it has finished
 
 
 @contextmanager
@@ -26,14 +27,19 @@ def _raw_keys(fd: int):
 
 
 def run_terminal(port, keyboard: int = 0, screen: int = 1) -> None:
-    """Relay keys and program output until Ctrl+] (or Ctrl+C without a TTY)."""
+    """Relay keys and program output until the program sends EOT or Ctrl+]."""
     watched = [port.fileno(), keyboard]
     with _raw_keys(keyboard):
         try:
             while True:
                 ready = select.select(watched, [], [])[0]
                 if port.fileno() in ready:
-                    os.write(screen, port.read(port.in_waiting or 1))
+                    output, ended, _ = port.read(port.in_waiting or 1).partition(
+                        PROGRAM_END
+                    )
+                    os.write(screen, output)
+                    if ended:
+                        return
                 if keyboard in ready:
                     keys = os.read(keyboard, 64)
                     if not keys:

@@ -4,6 +4,7 @@
 WRITE_BYTE = $F803              ; envía A
 READ_BYTE  = $F806              ; espera un byte y lo deja en A
 ESC        = $1B                ; inicia un código ANSI: [1;32m verde, [0m normal
+EOT        = $04                ; avisa a la terminal que el programa terminó
 
 .segment "CODE"
 
@@ -29,6 +30,8 @@ send:
         bra echo
 
 done:
+        lda #EOT
+        jsr WRITE_BYTE
         rts                     ; la pila está intacta: vuelve al monitor
 
 .segment "RODATA"
