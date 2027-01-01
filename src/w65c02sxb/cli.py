@@ -25,63 +25,63 @@ def _format_table(address: int, data: bytes) -> str:
 
 
 def _ask_for_reset() -> None:
-    print("El monitor no contesta: presiona RESET (S2)...", file=sys.stderr, flush=True)
+    print("No answer from the monitor: press RESET (S2)...", file=sys.stderr, flush=True)
 
 
 def _confirm_and_exec(client: SXBClient, address: int) -> None:
-    if input(f"Escribe EXEC para ejecutar desde ${address:04X}: ") != "EXEC":
-        print("Cancelado; no se ejecutó código.")
+    if input(f"Type EXEC to run from ${address:04X}: ") != "EXEC":
+        print("Cancelled; nothing was run.")
         return
     client.exec_memory(address)
-    print("Comando de ejecución enviado.")
+    print("Exec command sent.")
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sxb",
-        description="Herramientas para la W65C02SXB. Ningún comando graba la flash.",
+        description="Tools for the W65C02SXB. No command writes to flash.",
     )
-    parser.add_argument("-d", "--device", default="/dev/sxb", help="puerto serie")
+    parser.add_argument("-d", "--device", default="/dev/sxb", help="serial port")
     parser.add_argument(
         "--version", action="version", version=version("w65c02sxb-tools")
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
-    commands.add_parser("info", help="identifica la placa y el monitor")
+    commands.add_parser("info", help="identify the board and its monitor")
 
-    read = commands.add_parser("read", help="lee memoria")
+    read = commands.add_parser("read", help="read memory")
     read.add_argument("address", type=_number)
     read.add_argument("size", type=_number)
 
-    write = commands.add_parser("write", help="escribe un archivo en RAM y verifica")
+    write = commands.add_parser("write", help="write a file to RAM and verify it")
     write.add_argument("address", type=_number)
     write.add_argument("binary", type=Path)
 
     run = commands.add_parser(
-        "run", help="carga un .s o .bin en $2000, lo ejecuta y abre la terminal"
+        "run", help="load a .s or .bin at $2000, run it and open the terminal"
     )
     run.add_argument("program", type=Path)
 
     commands.add_parser(
-        "shell", help="sesión interactiva: ver, escribir, editar y ejecutar"
+        "shell", help="interactive session: view, write, edit and run"
     )
 
     commands.add_parser(
-        "term", help="terminal con el programa que ya está corriendo"
+        "term", help="terminal for the program that is already running"
     )
 
     load = commands.add_parser(
-        "load", help="como write; con --execute, además ejecuta si confirmas"
+        "load", help="like write; with --execute, also run it after you confirm"
     )
     load.add_argument("address", type=_number)
     load.add_argument("binary", type=Path)
     load.add_argument("--execute", action="store_true")
 
-    execute = commands.add_parser("exec", help="ejecuta código que ya está en RAM")
+    execute = commands.add_parser("exec", help="run code that is already in RAM")
     execute.add_argument("address", type=_number)
 
     dump = commands.add_parser(
-        "dump", help="respalda los 4 bancos de flash (corre una rutina en RAM)"
+        "dump", help="back up the 4 flash banks (runs a routine in RAM)"
     )
     dump.add_argument("output", type=Path)
     return parser
@@ -97,7 +97,7 @@ def _run(args: argparse.Namespace) -> None:
     elif args.command == "exec":
         validate_exec_address(args.address)
     elif args.command == "dump" and args.output.exists():
-        raise FileExistsError(f"{args.output} ya existe")
+        raise FileExistsError(f"{args.output} already exists")
 
     with open_port(args.device) as port:
         if args.command == "term":
@@ -106,9 +106,9 @@ def _run(args: argparse.Namespace) -> None:
         client = SXBClient(port)
         info = client.connect(on_wait=_ask_for_reset)
         if args.command == "info":
-            print(f"Modelo: {info.model}")
-            print(f"Revisión de hardware: {info.hardware_revision}")
-            print(f"Revisión del monitor: {info.monitor_revision}")
+            print(f"Model: {info.model}")
+            print(f"Hardware revision: {info.hardware_revision}")
+            print(f"Monitor revision: {info.monitor_revision}")
         elif args.command == "read":
             print(_format_table(args.address, client.read_memory(args.address, args.size)))
         elif args.command == "shell":
@@ -120,14 +120,14 @@ def _run(args: argparse.Namespace) -> None:
             _confirm_and_exec(client, args.address)
         elif args.command == "dump":
             image = client.dump_flash(
-                on_bank=lambda bank: print(f"Banco {bank}: verificado", flush=True)
+                on_bank=lambda bank: print(f"Bank {bank}: verified", flush=True)
             )
             with args.output.open("xb") as output:
                 output.write(image)
-            print(f"OK: {len(image)} bytes guardados en {args.output}")
+            print(f"OK: {len(image)} bytes saved to {args.output}")
         else:
             client.load_and_verify(args.address, data)
-            print(f"OK: {len(data)} bytes escritos y verificados en RAM.")
+            print(f"OK: {len(data)} bytes written to RAM and verified.")
             if args.command == "load" and args.execute:
                 _confirm_and_exec(client, args.address)
 

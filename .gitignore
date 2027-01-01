@@ -2,14 +2,14 @@ __pycache__/
 *.o
 *.bin
 
-# Volcados de la placa: contienen firmware de WDC, no redistribuir
+# Board dumps: they contain WDC firmware, do not redistribute
 rom*.txt
 pruebas.txt
 
-# Clon local de kalj/sxb (sin licencia publicada)
+# Local clone of kalj/sxb (no published license)
 /sxb/
 
-# Empaquetado
+# Packaging
 /build/
 /dist/
 *.egg-info/

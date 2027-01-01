@@ -1,2 +1,2 @@
-# Crea /dev/sxb y evita que ModemManager abra el puerto de la placa.
+# Creates /dev/sxb and keeps ModemManager from opening the board's port.
 SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", ATTRS{product}=="FT245R USB FIFO", SYMLINK+="sxb", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"

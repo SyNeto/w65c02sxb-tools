@@ -1,3 +1,4 @@
+; Blinks the XCS0 LED forever; press RESET (S2) to stop it.
 .setcpu "65C02"
 
 XCS0 = $7F00

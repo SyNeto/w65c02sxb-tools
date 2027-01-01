@@ -56,7 +56,7 @@ def run_terminal(port, keyboard: int = 0, screen: int = 1) -> bool:
 
 
 def open_terminal(port) -> bool:
-    print("--- Terminal: Ctrl+] para salir ---", file=sys.stderr, flush=True)
+    print("--- Terminal: Ctrl+] to exit ---", file=sys.stderr, flush=True)
     ended = run_terminal(port)
-    print("\n--- Fin de la terminal ---", file=sys.stderr, flush=True)
+    print("\n--- Terminal closed ---", file=sys.stderr, flush=True)
     return ended

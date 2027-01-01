@@ -18,9 +18,9 @@ def assemble(source: Path) -> bytes:
             ["ld65", "-C", config, obj, "-o", binary],
         ):
             if not shutil.which(command[0]):
-                raise RuntimeError(f"no encuentro {command[0]}; instala cc65")
+                raise RuntimeError(f"{command[0]} not found; install cc65")
             if subprocess.run(command).returncode:
-                raise RuntimeError(f"{command[0]} falló con {source}")
+                raise RuntimeError(f"{command[0]} failed on {source}")
         return binary.read_bytes()
 
 

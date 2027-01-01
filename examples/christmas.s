@@ -1,3 +1,4 @@
+; Blinks the four XCS LEDs at different rates; press RESET (S2) to stop it.
 .setcpu "65C02"
 
 XCS0  = $7F00
@@ -17,28 +18,28 @@ start:
         stz FRAME
 
 loop:
-        jsr pulse0                  ; XCS0: cada vuelta (más rápido)
+        jsr pulse0                  ; XCS0: every pass (fastest)
 
         lda FRAME
         and #$01
         bne skip1
-        jsr pulse1                  ; XCS1: cada 2 vueltas
+        jsr pulse1                  ; XCS1: every 2 passes
 skip1:
         lda FRAME
         and #$03
         bne skip2
-        jsr pulse2                  ; XCS2: cada 4 vueltas
+        jsr pulse2                  ; XCS2: every 4 passes
 skip2:
         lda FRAME
         and #$07
         bne skip3
-        jsr pulse3                  ; XCS3: cada 8 vueltas (más lento)
+        jsr pulse3                  ; XCS3: every 8 passes (slowest)
 skip3:
         jsr delay_frame
         inc FRAME
         bra loop
 
-; Cada pulso genera una ráfaga visible de accesos al chip-select.
+; Each pulse is a visible burst of chip-select accesses.
 pulse0:
         ldy #$20
 pulse0_outer:
@@ -87,7 +88,7 @@ pulse3_inner:
         bne pulse3_outer
         rts
 
-; Aproximadamente 200 ms, para que las distintas frecuencias se distingan.
+; About 200 ms, so that the different rates can be told apart.
 delay_frame:
         lda #$05
         sta DELAY

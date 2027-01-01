@@ -1,4 +1,4 @@
-# Publica en PyPI al crear un release en GitHub (Trusted Publishing, sin tokens).
+# Publishes to PyPI when a GitHub release is created (Trusted Publishing, no tokens).
 name: publish
 on:
   release:

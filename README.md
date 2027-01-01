@@ -1,144 +1,146 @@
 # w65c02sxb-tools
 
-Herramientas para desarrollar en la placa **W65C02SXB** de Western Design Center desde Linux: leer memoria, cargar programas en RAM, verificarlos y ejecutarlos por USB, sin las WDCTools.
+Linux tools for developing on the Western Design Center **W65C02SXB** board: read memory, then load, verify and run programs in RAM over USB, without WDCTools.
 
-Hablan con el monitor de fábrica **WDCMON 2.0** (la placa se identifica como `SXB2`, monitor `200`). No escriben en la flash.
+They talk to the factory monitor, **WDCMON 2.0** (the board identifies itself as `SXB2`, monitor `200`). They never write to flash.
 
-## Compatibilidad
+## Compatibility
 
-| Placa / monitor | Estado |
+| Board / monitor | Status |
 |---|---|
-| W65C02SXB, hardware 300, monitor 200 (`SXB2`) | Probado en placa |
-| W65C02SXB con WDCMON 2.0.4.3 o anterior | No compatible: usa tamaños de 2 bytes. Ver [kalj/sxb](https://github.com/kalj/sxb) |
-| W65C816SXB (`SXB6`) | No soportada. Ver `sxb6` en [gillham/sxb](https://github.com/gillham/sxb) |
+| W65C02SXB, hardware 300, monitor 200 (`SXB2`) | Tested on the board |
+| W65C02SXB with WDCMON 2.0.4.3 or earlier | Not compatible: it uses 2-byte sizes. See [kalj/sxb](https://github.com/kalj/sxb) |
+| W65C816SXB (`SXB6`) | Not supported. See `sxb6` in [gillham/sxb](https://github.com/gillham/sxb) |
 
-## Instalación
+## Installation
 
-Necesitas Python 3.10 o posterior:
+You need Python 3.10 or later:
 
 ```bash
 pipx install git+https://github.com/SyNeto/w65c02sxb-tools
 ```
 
-La regla de udev crea `/dev/sxb` y evita que ModemManager abra el puerto:
+The udev rule creates `/dev/sxb` and keeps ModemManager from opening the port. From a clone of this repository:
 
 ```bash
 sudo cp 60-sxb.rules /etc/udev/rules.d/
 sudo udevadm control --reload
 ```
 
-Desconecta y reconecta la placa después. Sin la regla también funciona si indicas el puerto: `sxb -d /dev/ttyUSB0 ...`
+Then unplug the board and plug it back in. The tools also work without the rule if you name the port: `sxb -d /dev/ttyUSB0 ...`
 
-## Uso rápido
+## Quick start
 
-Para ensamblar necesitas [cc65](https://cc65.github.io/):
+Assembling requires [cc65](https://cc65.github.io/):
 
 ```bash
-sxb run examples/saludo.s
+sxb run examples/greeting.s
 ```
 
-Ensambla, carga en `$2000`, verifica, ejecuta y abre una terminal con el programa. `saludo.s` imprime un mensaje y repite lo que teclees; con `q` termina y regresa al monitor. **Ctrl+]** cierra la terminal sin detener el programa.
+This assembles the program, loads it at `$2000`, verifies it, runs it and opens a terminal. `greeting.s` prints a message and echoes what you type; `q` ends it and returns to the monitor. **Ctrl+]** closes the terminal without stopping the program.
 
-Si el monitor no contesta, la herramienta te pide pulsar **S2 (RESET)** y sigue sola.
+If the monitor does not answer, the tool asks you to press **S2 (RESET)** and then continues by itself.
 
-### Shell interactivo
+### Interactive shell
 
-`sxb shell` usa la sintaxis de Wozmon, pero los comandos los interpreta la PC; en la placa solo corre su monitor.
+`sxb shell` uses Wozmon syntax, but the PC interprets the commands; the board only runs its own monitor.
 
 ```text
-sxb> edit primos.s              abre tu editor (EDITOR); al salir ensambla y carga
-sxb> r                          ejecuta desde $2000 y muestra A, X, Y y P al terminar
-sxb> 2000.200F                  muestra memoria
-sxb> 3000: A9 42 60             escribe bytes
-sxb> 3000R                      ejecuta desde $3000
-sxb> d 3000                     desensambla
+sxb> edit primes.s              open your editor (EDITOR), then assemble and load
+sxb> r                          run from $2000 and show A, X, Y and P when it ends
+sxb> 2000.200F                  show memory
+sxb> 3000: A9 42 60             write bytes
+sxb> 3000R                      run from $3000
+sxb> d 3000                     disassemble
 ```
 
-`help` muestra todos los comandos. Para que aparezcan los registros, el programa debe terminar con `RTS`. Al ejecutar, el shell usa `$7DE4-$7DFF`.
+`help` lists every command. The registers are shown only if the program ends with `RTS`. Running a program from the shell uses `$7DE4–$7DFF`.
 
-### Cuándo hace falta RESET
+### When RESET is needed
 
-Con el monitor activo, no hace falta. Sí hace falta cuando la placa está corriendo un programa que no termina.
+It is not needed while the monitor is active. It is needed when the board is running a program that does not end.
 
-Tras RESET o al conectar la placa, el monitor escucha el USB unos 5 segundos. Si no llega nada y hay un programa con firma `WDC` en `$8000`, lo arranca y deja de responder. El LED D5 indica actividad de la SRAM, no que el monitor esté listo.
+After RESET or power-up, the monitor listens to USB for about 5 seconds. If nothing arrives and there is a program with the `WDC` signature at `$8000`, the monitor starts it and stops answering. LED D5 shows SRAM activity, not that the monitor is ready.
 
-S1 (NMI) no regresa al monitor: salta a `$8007`, en la flash.
+S1 (NMI) does not return to the monitor: it jumps to `$8007`, in flash.
 
-## Comandos
+## Commands
 
-| Comando | Qué hace |
+| Command | What it does |
 |---|---|
-| `sxb info` | Modelo, revisión de hardware y de monitor |
-| `sxb read DIR TAM` | Lee memoria |
-| `sxb run PROGRAMA` | Ensambla si es `.s`, carga en `$2000`, verifica, ejecuta sin preguntar y abre la terminal |
-| `sxb shell` | Sesión interactiva: ver, escribir, desensamblar, editar y ejecutar |
-| `sxb term` | Terminal con el programa que ya está corriendo; no habla con el monitor |
-| `sxb write DIR ARCHIVO` | Escribe en RAM y verifica |
-| `sxb load DIR ARCHIVO [--execute]` | Escribe, verifica y, si confirmas, ejecuta |
-| `sxb dump ARCHIVO` | Guarda los 4 bancos de la flash (128 KB); ejecuta una rutina en RAM que solo lee la flash |
-| `sxb exec DIR` | Ejecuta código que ya está en RAM |
+| `sxb info` | Show the model, hardware revision and monitor revision |
+| `sxb read ADDR SIZE` | Read memory |
+| `sxb run PROGRAM` | Assemble if it is a `.s`, load at `$2000`, verify, run without asking and open the terminal |
+| `sxb shell` | Interactive session: view, write, disassemble, edit and run |
+| `sxb term` | Terminal for the program that is already running; it does not talk to the monitor |
+| `sxb write ADDR FILE` | Write to RAM and verify |
+| `sxb load ADDR FILE [--execute]` | Write, verify and, if you confirm, run |
+| `sxb dump FILE` | Save the 4 flash banks (128 KB); runs a routine in RAM that only reads flash |
+| `sxb exec ADDR` | Run code that is already in RAM |
 
-Protecciones:
+Safeguards:
 
-- Solo se escribe en `$0040–$00FF` y `$0200–$7DFF`, y solo se ejecuta dentro de la segunda.
-- No se ejecuta nada si la verificación falla.
-- Una vez conectado, ante un timeout se aborta sin reintentar.
+- Writes are limited to `$0040–$00FF` and `$0200–$7DFF`; programs can only start in the second range.
+- Nothing runs if verification fails.
+- Once connected, a timeout aborts the operation without retrying.
 
-## Como librería
+## As a library
 
 ```python
 from w65c02sxb import SXBClient, open_port
 
+program = bytes([0xA9, 0x42, 0x60])  # LDA #$42, RTS
+
 with open_port("/dev/sxb") as port:
     sxb = SXBClient(port)
-    sxb.connect(on_wait=lambda: print("Presiona RESET (S2)"))
-    sxb.load_and_verify(0x2000, programa, execute=True)
+    sxb.connect(on_wait=lambda: print("Press RESET (S2)"))
+    sxb.load_and_verify(0x2000, program, execute=True)
 ```
 
-`connect()` va siempre primero. `load_and_verify` lanza `IOError` si la relectura no coincide, y en ese caso no ejecuta.
+Always call `connect()` first. `load_and_verify` raises `IOError` if the data read back does not match, and in that case it runs nothing.
 
-## Desarrollo
+## Development
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e .
-.venv/bin/python -m unittest discover -s tests   # no necesita placa
-.venv/bin/python hardware/link_test.py           # con placa, solo lectura
-.venv/bin/python hardware/ram_write_test.py      # con placa, escribe RAM desde $2000
+.venv/bin/python -m unittest discover -s tests   # no board needed
+.venv/bin/python hardware/link_test.py           # with a board, read-only
+.venv/bin/python hardware/ram_write_test.py      # with a board, writes RAM from $2000
 ```
 
-## Escribir un programa
+## Writing a program
 
-- `sxb run` usa [`sxb.cfg`](src/w65c02sxb/sxb.cfg), que coloca el código en `$2000` y la página cero desde `$40`; el monitor usa las primeras direcciones.
-- Para regresar al monitor sin RESET, termina con `RTS` y conserva el puntero de pila.
-- Para hablar por USB llama a las rutinas del monitor: `$F803` envía el byte de A y `$F806` espera un byte y lo deja en A. Enter llega como `$0D`; para saltar de línea envía `$0D $0A`.
-- Antes del `RTS` final envía `$04` para que la terminal se cierre sola.
-- La RAM se pierde al desconectar el USB.
+- `sxb run` uses [`sxb.cfg`](src/w65c02sxb/sxb.cfg), which places code at `$2000` and zero page from `$40`; the monitor uses the addresses below that.
+- To return to the monitor without RESET, end with `RTS` and preserve the stack pointer.
+- For USB I/O, call the monitor's routines: `$F803` sends the byte in A, and `$F806` waits for a byte and returns it in A. Enter arrives as `$0D`; to start a new line, send `$0D $0A`.
+- Send `$04` before the final `RTS` so that the terminal closes by itself. `sxb shell` does this for you.
+- RAM is lost when USB is unplugged.
 
-## Protocolo
+## Protocol
 
-Cada comando empieza con `55 AA`; el monitor contesta `CC` y espera el código. Direcciones y tamaños llevan 3 bytes, little-endian.
+Each command starts with `55 AA`; the monitor answers `CC` and waits for the command code. Addresses and sizes are 3 bytes, little-endian.
 
-| Código | Función | Envío | Respuesta |
+| Code | Function | Sent | Reply |
 |---|---|---|---|
-| `02` | Escribir memoria | dirección, tamaño, datos | 1 byte: cantidad de bytes que no se verificaron (`00` = bien) |
-| `03` | Leer memoria | dirección, tamaño | datos |
-| `06` | Ejecutar | dirección | ninguna |
-| `0C` | Información | nada | 12 bytes: modelo, hardware, monitor |
+| `02` | Write memory | address, size, data | 1 byte: how many bytes failed verification (`00` = good) |
+| `03` | Read memory | address, size | data |
+| `06` | Execute | address | none |
+| `0C` | Information | nothing | 12 bytes: model, hardware, monitor |
 
-Dos detalles que causan fallas intermitentes:
+Two details that cause intermittent failures:
 
-- **El byte de estado de `02` hay que leerlo.** Si no, aparece en lugar del siguiente `CC`.
-- El [manual de WDCMON 2.0](https://www.westerndesigncenter.com/wdc/documentation/WDCMON_User_Manual_v20.pdf) indica 2 bytes de tamaño para `02`, pero el monitor lee 3.
+- **The status byte of `02` must be read.** Otherwise it shows up in place of the next `CC`.
+- The [WDCMON 2.0 manual](https://www.westerndesigncenter.com/wdc/documentation/WDCMON_User_Manual_v20.pdf) gives a 2-byte size for `02`, but the monitor reads 3.
 
-> **Peligro:** `07`, `09` y `0D` borran o graban la flash. `09` borra `$8000–$EFFF` sin pedir confirmación. Estas herramientas no los implementan.
+> **Danger:** `07`, `09` and `0D` erase or program the flash. `09` erases `$8000–$EFFF` without asking for confirmation. These tools do not implement them.
 
-## Referencias
+## References
 
-- [gillham/sxb](https://github.com/gillham/sxb): formato de 3 bytes en la W65C816SXB
-- [95westus/STR8-N](https://github.com/95westus/STR8-N): cliente que lee el byte de estado
-- [3phemera1/sxb-eater](https://github.com/3phemera1/sxb-eater): notas sobre el arranque de SXB2
-- [kalj/sxb](https://github.com/kalj/sxb): cliente para el monitor anterior
+- [gillham/sxb](https://github.com/gillham/sxb): 3-byte format on the W65C816SXB
+- [95westus/STR8-N](https://github.com/95westus/STR8-N): a client that reads the status byte
+- [3phemera1/sxb-eater](https://github.com/3phemera1/sxb-eater): notes on the SXB2 boot process
+- [kalj/sxb](https://github.com/kalj/sxb): a client for the earlier monitor
 
-## Licencia
+## License
 
-[MIT](LICENSE). Proyecto independiente, sin relación con Western Design Center. No incluye firmware de WDC.
+[MIT](LICENSE). Independent project, not affiliated with Western Design Center. It includes no WDC firmware.

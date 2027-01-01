@@ -14,26 +14,26 @@ from .disasm import disassemble
 from .terminal import open_terminal
 
 HELP = """\
-Direcciones y bytes en hexadecimal.
-  2000            16 bytes desde esa dirección
-  2000.20FF       un rango
-  2000: A9 42     escribe bytes
-  2000R           ejecuta desde ahí y muestra los registros al terminar
-  r               ejecuta desde $2000
-  d [2000[.20FF]] desensambla; sin dirección, continúa
+Addresses and bytes are hexadecimal.
+  2000            16 bytes from that address
+  2000.20FF       a range
+  2000: A9 42     write bytes
+  2000R           run from there and show the registers when it ends
+  r               run from $2000
+  d [2000[.20FF]] disassemble; without an address, continue
   fill 3000.30FF 00
-  edit primos.s   abre tu editor; al salir ensambla y carga. Sin nombre, el último
-  load primos.s   ensambla y carga en $2000 (también .bin)
-  term            vuelve a la terminal del programa que sigue corriendo
+  edit primes.s   open your editor, then assemble and load. No name: the last one
+  load primes.s   assemble and load at $2000 (also .bin)
+  term            return to the terminal of the program that is still running
   help, q
-Se puede escribir en $0040-$00FF y $0200-$7DFF. Al ejecutar se usa $7DE4-$7DFF."""
+You can write to $0040-$00FF and $0200-$7DFF. Running uses $7DE4-$7DFF."""
 
 TEMPLATE = """\
 .setcpu "65C02"
 
-WRITE_BYTE = $F803              ; envía A
-READ_BYTE  = $F806              ; espera un byte y lo deja en A
-EOT        = $04                ; avisa que el programa terminó
+WRITE_BYTE = $F803              ; sends A
+READ_BYTE  = $F806              ; waits for a byte and returns it in A
+EOT        = $04                ; tells the terminal that the program ended
 
 .segment "CODE"
 
@@ -90,7 +90,7 @@ def find_editor() -> list:
     for name in ("nano", "vim", "vi"):
         if shutil.which(name):
             return [name]
-    raise RuntimeError("no encuentro un editor; define la variable EDITOR")
+    raise RuntimeError("no editor found; set the EDITOR variable")
 
 
 class Shell:
@@ -103,7 +103,7 @@ class Shell:
     def loop(self) -> None:
         import readline  # noqa: F401  gives input() history and arrow keys
 
-        print("help muestra los comandos; q sale.")
+        print("Type help for commands, q to quit.")
         while True:
             try:
                 line = input("sxb> ").strip()
@@ -141,7 +141,7 @@ class Shell:
         elif word == "fill":
             match = re.fullmatch(RANGE + r"\s+\$?([0-9a-f]{1,2})", rest, re.I)
             if not match or not match[2]:
-                raise ValueError("uso: fill 3000.30FF 00")
+                raise ValueError("usage: fill 3000.30FF 00")
             start, size = self.span(match)
             self.board().load_and_verify(start, bytes([int(match[3], 16)]) * size)
         elif match := re.fullmatch(r"\$?([0-9a-f]{1,4})\s*r", line, re.I):
@@ -149,7 +149,7 @@ class Shell:
         elif match := re.fullmatch(r"\$?([0-9a-f]{1,4})\s*:(.*)", line, re.I):
             tokens = match[2].split()
             if not tokens or not all(re.fullmatch("[0-9a-fA-F]{2}", t) for t in tokens):
-                raise ValueError("uso: 2000: A9 42 (dos dígitos por byte)")
+                raise ValueError("usage: 2000: A9 42 (two digits per byte)")
             self.board().load_and_verify(
                 int(match[1], 16), bytes.fromhex("".join(tokens))
             )
@@ -157,7 +157,7 @@ class Shell:
             start, size = self.span(match)
             print(format_dump(start, self.board().read_memory(start, size)))
         else:
-            raise ValueError("no entiendo ese comando; prueba help")
+            raise ValueError("unknown command; try help")
 
     @staticmethod
     def span(match, default: int = 16) -> tuple:
@@ -167,7 +167,7 @@ class Shell:
             return start, min(default, 0x10000 - start)
         end = int(match[2], 16)
         if end < start:
-            raise ValueError("el rango termina antes de empezar")
+            raise ValueError("the range ends before it starts")
         return start, end - start + 1
 
     def board(self):
@@ -191,13 +191,13 @@ class Shell:
         if name:
             self.source = Path(name).expanduser()
         if not self.source:
-            raise ValueError("uso: edit programa.s")
+            raise ValueError("usage: edit program.s")
         if self.source.suffix != ".s":
-            raise ValueError("solo se editan archivos .s")
+            raise ValueError("only .s files can be edited")
         if not self.source.exists():
             self.source.write_text(TEMPLATE, encoding="utf-8")
         if subprocess.run([*find_editor(), str(self.source)]).returncode:
-            raise RuntimeError("el editor terminó con error; no cargué nada")
+            raise RuntimeError("the editor failed; nothing was loaded")
         self.load(self.source)
 
     def load(self, path: Path) -> None:
@@ -205,10 +205,10 @@ class Shell:
         if path.suffix == ".s":
             self.source = path
         if PROGRAM_ADDRESS + len(data) > CALLER:
-            raise ValueError(f"no cabe: termina después de ${CALLER - 1:04X}")
+            raise ValueError(f"does not fit: it ends after ${CALLER - 1:04X}")
         self.board().load_and_verify(PROGRAM_ADDRESS, data)
         end = PROGRAM_ADDRESS + len(data) - 1
-        print(f"{len(data)} bytes en {PROGRAM_ADDRESS:04X}.{end:04X}; r lo ejecuta")
+        print(f"{len(data)} bytes at {PROGRAM_ADDRESS:04X}.{end:04X}; r runs it")
 
     def run(self, address: int) -> None:
         validate_exec_address(address)
@@ -218,7 +218,7 @@ class Shell:
     def terminal(self) -> None:
         self.active = False
         if not open_terminal(self.client.serial):
-            print("El programa puede seguir corriendo: term regresa a él.")
+            print("The program may still be running: term returns to it.")
             return
         saved = self.board().read_memory(CALLER + 24, 4)
         print(format_registers(*saved))
